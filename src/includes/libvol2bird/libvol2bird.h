@@ -372,6 +372,10 @@ struct vol2birdMisc {
     double radarHeight;
     // the beam width in radians
     double beamWidth;
+    // goodness-of-fit (regular coefficient of determination, R^2) of the
+    // reflectivity inversion ETA = F*x. NAN if not (yet) computed.
+    // NOTE: minimal metric for now; to be revisited (e.g. adjusted R^2).
+    double rSquaredEta;
 };
 typedef struct vol2birdMisc vol2birdMisc_t;
 

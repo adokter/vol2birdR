@@ -3161,6 +3161,7 @@ int mapDataToRave(PolarVolume_t* volume, vol2bird_t* alldata) {
     RaveAttribute_t* attr_filename_vp = RaveAttributeHelp_createString("how/filename_vp", alldata->misc.filename_vp);
     RaveAttribute_t* attr_vcp = RaveAttributeHelp_createLong("how/vcp", alldata->misc.vcp);
     RaveAttribute_t* attr_height_reference = RaveAttributeHelp_createString("how/height_reference", heightReferenceStr(alldata->options.heightReference));
+    RaveAttribute_t* attr_r_squared = RaveAttributeHelp_createDouble("how/r_squared", alldata->misc.rSquaredEta);
 
     //add /how and /what attributes to the vertical profile object
     VerticalProfile_addAttribute(alldata->vp, attr_beamwidth);
@@ -3181,6 +3182,7 @@ int mapDataToRave(PolarVolume_t* volume, vol2bird_t* alldata) {
     VerticalProfile_addAttribute(alldata->vp, attr_filename_vp);
     VerticalProfile_addAttribute(alldata->vp, attr_vcp);
     VerticalProfile_addAttribute(alldata->vp, attr_height_reference);
+    VerticalProfile_addAttribute(alldata->vp, attr_r_squared);
 
     //-------------------------------------------//
     //   map the profile data to rave fields     //
@@ -3242,6 +3244,7 @@ int mapDataToRave(PolarVolume_t* volume, vol2bird_t* alldata) {
     RAVE_OBJECT_RELEASE(attr_filename_vp);
     RAVE_OBJECT_RELEASE(attr_vcp);
     RAVE_OBJECT_RELEASE(attr_height_reference);
+    RAVE_OBJECT_RELEASE(attr_r_squared);
 
     RAVE_OBJECT_RELEASE(attr_startdate);
     RAVE_OBJECT_RELEASE(attr_starttime);
@@ -4743,6 +4746,35 @@ int vol2birdCalcProfilesInverse(vol2bird_t *alldata, int iProfileType) {
                                       alldata->options.regularization, lambda_L2_eff, lambda_smoothness_eff);
   if(status != GSL_SUCCESS) goto exit;
 
+  // Minimal goodness-of-fit: regular coefficient of determination (R^2) for
+  // the reflectivity inversion ETA = F*x_out, computed while F and the
+  // observations z are still in scope. TODO: revisit (e.g. adjusted R^2 using
+  // effective degrees of freedom).
+  alldata->misc.rSquaredEta = NAN;
+  {
+    size_t nObs = F->nrows;
+    double *etaFit = calloc(nObs, sizeof(double));
+    if (etaFit != NULL && nObs > 1) {
+      csr_matvec(F, z_out, etaFit);                 // etaFit = F * x_out
+      double etaMean = 0.0;
+      for (size_t i = 0; i < nObs; i++) etaMean += z[i];
+      etaMean /= (double) nObs;
+      double ssRes = 0.0, ssTot = 0.0;
+      for (size_t i = 0; i < nObs; i++) {
+        double res = z[i] - etaFit[i];
+        ssRes += res * res;
+        double dev = z[i] - etaMean;
+        ssTot += dev * dev;
+      }
+      if (ssTot > 0.0) alldata->misc.rSquaredEta = 1.0 - ssRes / ssTot;
+    }
+    free(etaFit);
+  }
+
+  // TEMPORARY: print R^2 to the console for verification on test cases.
+  vol2bird_printf("reflectivity inversion R^2 (profile type %i): %f\n",
+                  iProfileType, alldata->misc.rSquaredEta);
+
   // load radial velocity data and re-build F-matrix:
   csr_free(F);
   vol2birdLoadInverseData(alldata, iProfileType, 1, range, azim, elev, z, vrad, refHeight, &F);
@@ -5597,6 +5629,10 @@ int vol2birdSetUp(PolarVolume_t* volume, vol2bird_t* alldata) {
     alldata->misc.initializationSuccessful = FALSE;
 
     alldata->misc.vol2birdSuccessful = TRUE;
+
+    // reflectivity-inversion goodness-of-fit; stays NAN unless the inverse
+    // profiling method computes it (see vol2birdCalcProfilesInverse).
+    alldata->misc.rSquaredEta = NAN;
 
     vol2bird_err_printf("Running vol2birdSetUp\n");
 

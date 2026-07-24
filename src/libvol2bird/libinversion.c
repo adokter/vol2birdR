@@ -180,7 +180,9 @@ static void add_regularization_velocity(gsl_matrix *ATA, size_t m,
 
 
 /* ============================================================================
- * Compute effective sample size, simple sum over columns F
+ * Compute effective sample size per bin as the column sums of F.
+ * Neff[j] = sum_i F[i,j]. Since each row of F is normalized to sum to 1
+ * (see build_F_csr), sum_j Neff[j] equals the number of observations.
  * ==========================================================================*/
 void compute_Neff(const csr_matrix *F, double *Neff) {
   size_t m = F->ncols;

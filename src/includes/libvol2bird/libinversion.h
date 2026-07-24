@@ -5,7 +5,7 @@
  * This header declares functions for:
  *  - CSR format sparse matrix storage and multiplication
  *  - Building normal equations for least-squares inversion
- *  - Robust "effective sample size" (N_eff) calculation
+ *  - "Effective sample size" (N_eff) per bin as the column sums of F
  *  - Iterative fold-aware inversion for velocity components (U,V,W)
  *  - Simple inversion for reflectivity profiles (ETA = F x)
  *
@@ -80,7 +80,10 @@ csr_matrix *build_F_csr(size_t nPoints,
 /* Utility: Build F^T F and compute N_eff                                     */
 /* -------------------------------------------------------------------------- */
 
-/* Compute robust N_eff = 1 / ((F^T F)^-1)_{jj} for each altitude bin */
+/* Compute the effective sample size per altitude bin as the column sums of F,
+ * i.e. Neff[j] = sum_i F[i,j]. Because each row of F is normalized to sum to 1
+ * (see build_F_csr), Neff[j] is the total measurement weight assigned to bin j,
+ * and sum_j Neff[j] equals the number of observations. */
 void compute_Neff(const csr_matrix *F, double *Neff);
 
 /* -------------------------------------------------------------------------- */
@@ -164,7 +167,8 @@ int radar_inversion_full_reg(csr_matrix *F,
 /**
  * @brief Solve ETA = F x in least-squares sense for reflectivity x.
  *
- * Outputs reflectivity x, robust N_eff, residual stddev per altitude.
+ * Outputs reflectivity x, effective sample size N_eff (column sums of F),
+ * and residual stddev per altitude.
  */
 int reflectivity_inversion_reg(const csr_matrix *F,
                            const double *ETA,
