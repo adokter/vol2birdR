@@ -1,6 +1,6 @@
 #' The default branch
 #' @keywords internal
-branch <- "main"
+branch <- "inversion" # FIXME, change to main when pushing to main branch
 supported_pytorch_versions=c("1.10.2", "1.12.1", "2.1.2", "2.14.0")
 
 #' Contains a list of 'MistNet' libraries for the various OS's
@@ -655,7 +655,6 @@ install_mistnet <- function(version = default_pytorch_version(), reinstall = FAL
 #' * [install_mistnet()]
 install_mistnet_from_file <- function(version = default_pytorch_version(), libtorch, libmistnet, mistnet_model=NULL, ...) {
   assert_version_available(version)
-
   assert_that(inherits(url(libtorch), "file"))
   assert_that(inherits(url(libmistnet), "file"))
 
