@@ -55,8 +55,14 @@ void csr_reweight(csr_matrix *mat, const double *x) {
       norm += mat->values[jj];
     }
     // renormalize by row sum
-    for (size_t jj = mat->row_ptr[i]; jj < mat->row_ptr[i+1]; jj++) {
-      mat->values[jj] /= norm;
+    if (norm > 0.0) {
+      for (size_t jj = mat->row_ptr[i]; jj < mat->row_ptr[i+1]; jj++) {
+        mat->values[jj] /= norm;
+      }
+    } else {
+      for (size_t jj = mat->row_ptr[i]; jj < mat->row_ptr[i+1]; jj++) {
+        mat->values[jj] = 0.0;
+      }
     }
   }
 }
@@ -580,6 +586,16 @@ int radar_inversion_full_reg(csr_matrix *F,
     if (status != GSL_SUCCESS){
         vol2bird_err_printf("Error: Singular matrix detected in velocity inversion. Check regularization parameter settings.\n");
         goto exit;
+    }
+
+    // LU on a matrix containing NaN passes the singularity check (fabs(NaN) < tol is false),
+    // so guard the solution explicitly.
+    for (size_t j=0;j<3*m;j++) {
+        if (isnan(gsl_vector_get(X,j))) {
+            vol2bird_err_printf("Error: velocity inversion produced NaN (non-finite normal equations).\n");
+            status = GSL_EDOM;
+            goto exit;
+        }
     }
 
     for (size_t j=0;j<m;j++) {
