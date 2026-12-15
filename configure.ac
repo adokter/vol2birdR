@@ -106,6 +106,47 @@ if test -z "$HDF5_CORE_LIB"; then
 fi
 AC_MSG_NOTICE([HDF5 diagnostics: linking against core library $HDF5_CORE_LIB])
 
+# h5cc -showconfig lists HDF5's own dependencies ("Extra libraries": -laec -lsz
+# -lz -ldl -lm). With a shared libhdf5 these are already recorded in the library
+# itself and are not needed. They may even be unresolvable, because -L only points
+# at HDF5's own (versioned Cellar) lib dir, not at libaec/szip (Homebrew HDF5 2.3).
+# Prefer the minimal link line and only fall back to the extras when it fails
+# (e.g. static HDF5). Fail here, with a clear message, if neither works, rather than
+# letting every later link probe (proj ...) fail with a misleading error.
+hdf5_save_LIBS="$LIBS"
+hdf5_save_LDFLAGS="$LDFLAGS"
+hdf5_save_CPPFLAGS="$CPPFLAGS"
+LDFLAGS="$LDFLAGS $HDF5_LDFLAGS"
+CPPFLAGS="$CPPFLAGS $HDF5_CPPFLAGS"
+hdf5_link_ok=no
+hdf5_try_extras="$NEW_HDF5_LIBS"
+for hdf5_try in "minimal" "full"; do
+  if test "$hdf5_try" = "minimal"; then
+    hdf5_try_libs="$HDF5_CORE_LIB -lz -lm"
+  else
+    hdf5_try_libs="$HDF5_CORE_LIB $hdf5_try_extras -lz -lm"
+  fi
+  LIBS="$hdf5_save_LIBS $hdf5_try_libs"
+  AC_MSG_CHECKING([whether HDF5 links with: $hdf5_try_libs])
+  AC_LINK_IFELSE(
+    [AC_LANG_PROGRAM([[#include <hdf5.h>]], [[H5open();]])],
+    [hdf5_link_ok=yes],
+    [hdf5_link_ok=no])
+  AC_MSG_RESULT([$hdf5_link_ok])
+  if test "$hdf5_link_ok" = "yes"; then
+    if test "$hdf5_try" = "minimal"; then
+      NEW_HDF5_LIBS=""
+    fi
+    break
+  fi
+done
+LIBS="$hdf5_save_LIBS"
+LDFLAGS="$hdf5_save_LDFLAGS"
+CPPFLAGS="$hdf5_save_CPPFLAGS"
+if test "$hdf5_link_ok" != "yes"; then
+  AC_MSG_ERROR([Could not link a test program against HDF5 ($HDF5_CORE_LIB). See config.log; if the failure is a missing library (e.g. aec/sz), add its directory to LDFLAGS.])
+fi
+
 VOL2BIRD_LIBS="$HDF5_CORE_LIB $NEW_HDF5_LIBS -lz -lm"
 VOL2BIRD_LDFLAGS="$HDF5_LDFLAGS"
 VOL2BIRD_CPPFLAGS="$HDF5_CPPFLAGS"
