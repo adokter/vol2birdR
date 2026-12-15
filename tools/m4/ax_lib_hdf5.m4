@@ -1,5 +1,5 @@
 # ===========================================================================
-#        http://www.gnu.org/software/autoconf-archive/ax_lib_hdf5.html
+#       https://www.gnu.org/software/autoconf-archive/ax_lib_hdf5.html
 # ===========================================================================
 #
 # SYNOPSIS
@@ -33,11 +33,12 @@
 #     AC_SUBST(HDF5_FC)
 #     AC_SUBST(HDF5_FFLAGS)
 #     AC_SUBST(HDF5_FLIBS)
+#     AC_SUBST(HDF5_TYPE)
 #     AC_DEFINE(HAVE_HDF5)
 #
 #   and sets with_hdf5="yes".  Additionally, the macro sets
 #   with_hdf5_fortran="yes" if a matching Fortran wrapper script is found.
-#   Note that Autconf's Fortran support is not used to perform this check.
+#   Note that Autoconf's Fortran support is not used to perform this check.
 #   H5CC and H5FC will contain the appropriate serial or parallel HDF5
 #   wrapper script locations.
 #
@@ -74,6 +75,52 @@
 #             AC_MSG_ERROR([Unable to find HDF5, we need parallel HDF5.])
 #     fi
 #
+#   The HDF5_TYPE environment variable returns "parallel" or "serial",
+#   depending on which type of library is found.
+#
+#   HDF5 2.0 and later can only be built with CMake, and CMake builds
+#   install pkg-config files such as hdf5.pc, hdf5_hl.pc, and, with Fortran
+#   support, hdf5_fortran.pc and hdf5_hl_fortran.pc. When these files are
+#   available, PKG_CHECK_MODULES is the preferred way to find HDF5, for
+#   example:
+#
+#     PKG_CHECK_MODULES([HDF5], [hdf5])
+#
+#   The module names can differ between distributions. This macro remains
+#   useful for installations that provide only the h5cc or h5pcc wrapper
+#   scripts.
+#
+# BUGS
+#
+#   (1) Failed header or library probes do not disable HDF5 support; even
+#   when both fail the macro merely warns and still defines HAVE_HDF5. An
+#   unusable wrapper configuration can be reported as available. [Rating:
+#   major]
+#
+#   (2) The wrapper flags are filtered down to -I, -L, and -l arguments.
+#   Other options, such as -D, -pthread, -Wl,-rpath, and absolute library
+#   paths, are dropped, so installations that need them may fail to link.
+#   [Rating: minor]
+#
+#   (3) Private shell variables such as HDF5_SHOW, HDF5_tmp_flags, and
+#   HDF5_tmp_inst lack an ax_ prefix. They share configure's shell namespace
+#   with callers and other macros, so they may collide with variables of the
+#   same name. These variables should use macro-specific ax_ names. [Rating:
+#   minor]
+#
+#   (4) With --with-hdf5=no, with_hdf5_fortran is never set, although the
+#   documentation says it is set to "no" when HDF5 is disabled. Callers that
+#   test it see an empty value, or whatever value it had before the macro
+#   ran. [Rating: minor]
+#
+#   (5) HDF5_CFLAGS is documented and substituted, but the macro never
+#   assigns it, so it is always empty. [Rating: minor]
+#
+#   (6) The Fortran flag handling uses the ${arg#-L} parameter expansion,
+#   which traditional Bourne shells such as Solaris 10 /bin/sh do not
+#   support. The Autoconf manual recommends avoiding it in portable shell
+#   code. [Rating: minor]
+#
 # LICENSE
 #
 #   Copyright (c) 2009 Timothy Brown <tbrown@freeshell.org>
@@ -84,16 +131,12 @@
 #   and this notice are preserved. This file is offered as-is, without any
 #   warranty.
 
-#serial 12
-
-# This code was adapted by Holger Hoefling on May 2nd 2016 to also 
-# substitute variables HDF5_MAJOR_VERSION, HDF5_MINOR_VERSION 
-# as well as HDF5_REVISION_VERSION so that the 3 parts of the
-# version number are available separately for testing 
-# Also changed to check for hdf5_hl header library existence
-
+#serial 27
 
 AC_DEFUN([AX_LIB_HDF5], [
+  m4_warn([syntax],
+    [$0: HDF5 can be reported as available even after header and library
+     checks fail.])
 
 AC_REQUIRE([AC_PROG_SED])
 AC_REQUIRE([AC_PROG_AWK])
@@ -144,6 +187,7 @@ HDF5_LIBS=""
 HDF5_FC=""
 HDF5_FFLAGS=""
 HDF5_FLIBS=""
+HDF5_TYPE=""
 
 dnl Try and find hdf5 compiler tools and options.
 if test "$with_hdf5" = "yes"; then
@@ -160,6 +204,12 @@ if test "$with_hdf5" = "yes"; then
         AC_MSG_CHECKING([Using provided HDF5 C wrapper])
         AC_MSG_RESULT([$H5CC])
     fi
+    AC_MSG_CHECKING([for HDF5 type])
+    AS_CASE([$H5CC],
+        [*h5pcc], [HDF5_TYPE=parallel],
+        [*h5cc], [HDF5_TYPE=serial],
+        [HDF5_TYPE=neither])
+    AC_MSG_RESULT([$HDF5_TYPE])
     AC_MSG_CHECKING([for HDF5 libraries])
     if test ! -f "$H5CC" || test ! -x "$H5CC"; then
         AC_MSG_RESULT([no])
@@ -181,16 +231,12 @@ HDF5 support is being disabled (equivalent to --with-hdf5=no).
         with_hdf5_fortran="no"
     else
         dnl Get the h5cc output
-        dnl HDF5 2.x is built with CMake and reports flag lists separated by
-        dnl semicolons (e.g. "-lz;-ldl;-lm"). Autotools-era HDF5 used spaces.
-        dnl Normalise ';' to ' ' so each flag becomes its own shell word,
-        dnl otherwise a single unlinkable token poisons every later link test.
-        HDF5_SHOW=$(eval $H5CC -show | $SED -e 's/;/ /g')
+        HDF5_SHOW=$(eval $H5CC -show)
 
         dnl Get the actual compiler used
-        HDF5_CC=$(eval $H5CC -show | $AWK '{print $[]1}')
+        HDF5_CC=$(eval $H5CC -show | head -n 1 | $AWK '{print $[]1}')
         if test "$HDF5_CC" = "ccache"; then
-            HDF5_CC=$(eval $H5CC -show | $AWK '{print $[]2}')
+            HDF5_CC=$(eval $H5CC -show | head -n 1 | $AWK '{print $[]2}')
         fi
 
         dnl h5cc provides both AM_ and non-AM_ options
@@ -200,9 +246,6 @@ HDF5 support is being disabled (equivalent to --with-hdf5=no).
         dnl Look for "HDF5 Version: X.Y.Z"
         HDF5_VERSION=$(eval $H5CC -showconfig | $GREP 'HDF5 Version:' \
             | $AWK '{print $[]3}')
-        HDF5_MAJOR_VERSION=$(echo $HDF5_VERSION | $AWK -F \. '{print $[]1}')
-        HDF5_MINOR_VERSION=$(echo $HDF5_VERSION | $AWK -F \. {'print $[]2'})
-        HDF5_REVISION_VERSION=$(echo $HDF5_VERSION | $AWK -F \. {'print $[]3'})
 
         dnl A ideal situation would be where everything we needed was
         dnl in the AM_* variables. However most systems are not like this
@@ -215,8 +258,7 @@ HDF5 support is being disabled (equivalent to --with-hdf5=no).
         dnl
         HDF5_tmp_flags=$(eval $H5CC -showconfig \
             | $GREP 'FLAGS\|Extra libraries:' \
-            | $AWK -F: '{printf("%s "), $[]2}' \
-            | $SED -e 's/;/ /g' )
+            | $AWK -F: '{printf("%s "), $[]2}' )
 
         dnl Find the installation directory and append include/
         HDF5_tmp_inst=$(eval $H5CC -showconfig \
@@ -229,21 +271,38 @@ HDF5 support is being disabled (equivalent to --with-hdf5=no).
         dnl Now sort the flags out based upon their prefixes
         for arg in $HDF5_SHOW $HDF5_tmp_flags ; do
           case "$arg" in
-            dnl Match on whole words: a plain substring test would treat
-            dnl "-lm" as already present in "-lmisc" and silently drop it.
-            -I*) echo " $HDF5_CPPFLAGS " | $GREP -e " $arg " 2>&1 >/dev/null \
-                  || HDF5_CPPFLAGS="$arg $HDF5_CPPFLAGS"
+            -I*) echo $HDF5_CPPFLAGS | $GREP -e "$arg" 2>&1 >/dev/null \
+                  || HDF5_CPPFLAGS="$HDF5_CPPFLAGS $arg"
               ;;
-            -L*) echo " $HDF5_LDFLAGS " | $GREP -e " $arg " 2>&1 >/dev/null \
-                  || HDF5_LDFLAGS="$arg $HDF5_LDFLAGS"
+            -L*) echo $HDF5_LDFLAGS | $GREP -e "$arg" 2>&1 >/dev/null \
+                  || HDF5_LDFLAGS="$HDF5_LDFLAGS $arg"
               ;;
-            -l*) echo " $HDF5_LIBS " | $GREP -e " $arg " 2>&1 >/dev/null \
-                  || HDF5_LIBS="$arg $HDF5_LIBS"
+            -l*) echo $HDF5_LIBS | $GREP -e "$arg" 2>&1 >/dev/null \
+                  || HDF5_LIBS="$HDF5_LIBS $arg"
               ;;
           esac
         done
 
-        HDF5_LIBS="$HDF5_LIBS -lhdf5"
+        dnl HDF5 Debian packages have ax_hdf5_infix set to either 'serial',
+        dnl 'openmpi', or 'mpich'
+        ax_hdf5_infix=
+        for lib in $HDF5_LIBS; do
+          case "$lib" in
+            -lhdf5_serial*)
+                ax_hdf5_infix=_serial
+                break
+                ;;
+            -lhdf5_openmpi*)
+                ax_hdf5_infix=_openmpi
+                break
+                ;;
+            -lhdf5_mpich*)
+                ax_hdf5_infix=_mpich
+                break
+                ;;
+          esac
+        done
+        HDF5_LIBS="-lhdf5$ax_hdf5_infix $HDF5_LIBS"
         AC_MSG_RESULT([yes (version $[HDF5_VERSION])])
 
         dnl See if we can compile
@@ -256,21 +315,17 @@ HDF5 support is being disabled (equivalent to --with-hdf5=no).
         CPPFLAGS=$HDF5_CPPFLAGS
         LIBS=$HDF5_LIBS
         LDFLAGS=$HDF5_LDFLAGS
+        dnl ac_cv_hadf5_h and ac_cv_libhdf5 are plain result flags, not
+        dnl cache variables: they are reassigned on every run. Because
+        dnl their names contain _cv_, they still end up in config.cache.
         AC_CHECK_HEADER([hdf5.h], [ac_cv_hadf5_h=yes], [ac_cv_hadf5_h=no])
-        AC_CHECK_LIB([hdf5], [H5Fcreate], [ac_cv_libhdf5=yes],
+        AC_CHECK_LIB([hdf5$ax_hdf5_infix], [H5Fcreate], [ac_cv_libhdf5=yes],
                      [ac_cv_libhdf5=no])
         if test "$ac_cv_hadf5_h" = "no" && test "$ac_cv_libhdf5" = "no" ; then
           AC_MSG_WARN([Unable to compile HDF5 test program])
         fi
-        AC_CHECK_HEADER([hdf5_hl.h], [ac_cv_hadf5_hl_h=yes], [ac_cv_hadf5_hl_h=no], [#include <hdf5.h>])
-        AC_CHECK_LIB([hdf5_hl], [H5LTpath_valid], [ac_cv_libhdf5_hl=yes],
-                     [ac_cv_libhdf5_hl=no])
-        if test "$ac_cv_hadf5_hl_h" = "no" && test "$ac_cv_libhdf5_hl" = "no"; then
-          AC_MSG_WARN([Unable to compile HDF5_HL test program])
-        fi
         dnl Look for HDF5's high level library
-        AC_CHECK_LIB([hdf5_hl],[main],[HDF5_LIBS="$HDF5_LIBS -lhdf5_hl"],[],[])ac_cv_lib_hdf5_hl=ac_cv_lib_hdf5_hl_main
-
+        AC_CHECK_LIB([hdf5${ax_hdf5_infix}_hl], [main], [HDF5_LIBS="-lhdf5${ax_hdf5_infix}_hl $HDF5_LIBS"], [])
 
         CC=$ax_lib_hdf5_save_CC
         CPPFLAGS=$ax_lib_hdf5_save_CPPFLAGS
@@ -287,29 +342,49 @@ HDF5 support is being disabled (equivalent to --with-hdf5=no).
             AC_SUBST([H5FC])
 
             dnl Again, pry any remaining -Idir/-Ldir from compiler wrapper
+            ax_hdf5_lib_hl_fortran=
             for arg in `$H5FC -show`
             do
               case "$arg" in #(
                 -I*) echo $HDF5_FFLAGS | $GREP -e "$arg" >/dev/null \
-                      || HDF5_FFLAGS="$arg $HDF5_FFLAGS"
+                      || HDF5_FFLAGS="$HDF5_FFLAGS $arg"
                   ;;#(
                 -L*) echo $HDF5_FFLAGS | $GREP -e "$arg" >/dev/null \
-                      || HDF5_FFLAGS="$arg $HDF5_FFLAGS"
+                      || HDF5_FFLAGS="$HDF5_FFLAGS $arg"
                      dnl HDF5 installs .mod files in with libraries,
                      dnl but some compilers need to find them with -I
                      echo $HDF5_FFLAGS | $GREP -e "-I${arg#-L}" >/dev/null \
-                      || HDF5_FFLAGS="-I${arg#-L} $HDF5_FFLAGS"
+                      || HDF5_FFLAGS="$HDF5_FFLAGS -I${arg#-L}"
+                  ;;
+                -lhdf5${ax_hdf5_infix}_hl_fortran|*/libhdf5${ax_hdf5_infix}_hl_fortran.a)
+                     ax_hdf5_lib_hl_fortran=hdf5${ax_hdf5_infix}_hl_fortran
                   ;;
               esac
             done
+            dnl The HL Fortran lib name depends on the toolchain HDF5 was
+            dnl built with: CMake uses hdf5_hl_fortran, autotools used
+            dnl hdf5hl_fortran. If the wrapper didn't tell us, probe for the
+            dnl CMake name and fall back to the autotools one. The probe must
+            dnl run in C: in Fortran, AC_CHECK_LIB's "call main" test program
+            dnl fails to compile.
+            if test -z "$ax_hdf5_lib_hl_fortran"; then
+                AC_LANG_PUSH([C])
+                ax_lib_hdf5_save_LDFLAGS="$LDFLAGS"
+                LDFLAGS="$HDF5_LDFLAGS $LDFLAGS"
+                AC_CHECK_LIB([hdf5${ax_hdf5_infix}_hl_fortran], [main],
+                    [ax_hdf5_lib_hl_fortran="hdf5${ax_hdf5_infix}_hl_fortran"],
+                    [ax_hdf5_lib_hl_fortran="hdf5${ax_hdf5_infix}hl_fortran"])
+                LDFLAGS="$ax_lib_hdf5_save_LDFLAGS"
+                AC_LANG_POP([C])
+            fi
 
             dnl Make Fortran link line by inserting Fortran libraries
             for arg in $HDF5_LIBS
             do
               case "$arg" in #(
-                -lhdf5_hl) HDF5_FLIBS="$HDF5_FLIBS -lhdf5hl_fortran $arg"
+                -lhdf5${ax_hdf5_infix}_hl) HDF5_FLIBS="$HDF5_FLIBS -l$ax_hdf5_lib_hl_fortran $arg"
                   ;; #(
-                -lhdf5)    HDF5_FLIBS="$HDF5_FLIBS -lhdf5_fortran $arg"
+                -lhdf5$ax_hdf5_infix)    HDF5_FLIBS="$HDF5_FLIBS -lhdf5${ax_hdf5_infix}_fortran $arg"
                   ;; #(
                 *) HDF5_FLIBS="$HDF5_FLIBS $arg"
                   ;;
@@ -321,9 +396,6 @@ HDF5 support is being disabled (equivalent to --with-hdf5=no).
         fi
 
 	AC_SUBST([HDF5_VERSION])
-	AC_SUBST([HDF5_MAJOR_VERSION])
-	AC_SUBST([HDF5_MINOR_VERSION])
-	AC_SUBST([HDF5_REVISION_VERSION])
 	AC_SUBST([HDF5_CC])
 	AC_SUBST([HDF5_CFLAGS])
 	AC_SUBST([HDF5_CPPFLAGS])
@@ -332,6 +404,7 @@ HDF5 support is being disabled (equivalent to --with-hdf5=no).
 	AC_SUBST([HDF5_FC])
 	AC_SUBST([HDF5_FFLAGS])
 	AC_SUBST([HDF5_FLIBS])
+	AC_SUBST([HDF5_TYPE])
 	AC_DEFINE([HAVE_HDF5], [1], [Defined if you have HDF5 support])
     fi
 fi
