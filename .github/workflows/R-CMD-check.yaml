@@ -60,7 +60,7 @@ jobs:
       - name: Install macOS system dependencies
         if: runner.os == 'macOS'
         run: |
-          env HOMEBREW_NO_AUTO_UPDATE=1 brew install hdf5 proj gsl pkg-config
+          env HOMEBREW_NO_AUTO_UPDATE=1 brew install hdf5 proj gsl pkg-config checkbashisms
 
       - name: Install dependencies
         run: |
@@ -70,4 +70,13 @@ jobs:
           pak::pkg_install("markdown")
         shell: Rscript {0}
 
+      # TEMPORARY Diagnostic
+      - name: Debug configure (macOS)
+        if: runner.os == 'macOS'
+        continue-on-error: true
+        run: |
+          R CMD INSTALL --no-test-load . || (echo "===== config.log ====="; cat config.log; exit 1)
+
       - uses: r-lib/actions/check-r-package@v2
+        with:
+          upload-snapshots: true
