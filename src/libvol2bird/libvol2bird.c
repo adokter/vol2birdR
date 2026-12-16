@@ -2058,6 +2058,11 @@ static int getListOfSelectedGates(PolarScan_t* scan, vol2birdScanUse_t scanUse, 
                 PolarScanParam_getConvertedValue(clutParam, iRang, iAzim, &clutValue);
             }
 
+            if (dbzValueType == RaveValueType_NODATA){
+              // ignore gates with NODATA (but keep UNDETECT)
+              continue;
+            }
+
             // in the points array, store missing reflectivity values as the lowest possible reflectivity
             // this is to treat undetects as absence of scatterers
             if (dbzValueType != RaveValueType_DATA){

@@ -631,6 +631,7 @@ VOL2BIRD_CPPFLAGS
 PKG_LIBS
 PKG_CPPFLAGS
 PROJ_VERSION
+HDF5_TYPE
 HDF5_FLIBS
 HDF5_FFLAGS
 HDF5_FC
@@ -639,9 +640,6 @@ HDF5_LDFLAGS
 HDF5_CPPFLAGS
 HDF5_CFLAGS
 HDF5_CC
-HDF5_REVISION_VERSION
-HDF5_MINOR_VERSION
-HDF5_MAJOR_VERSION
 HDF5_VERSION
 H5FC
 OBJEXT
@@ -2431,7 +2429,7 @@ ac_compiler_gnu=$ac_cv_c_compiler_gnu
 
 
 # ===========================================================================
-#        http://www.gnu.org/software/autoconf-archive/ax_lib_hdf5.html
+#       https://www.gnu.org/software/autoconf-archive/ax_lib_hdf5.html
 # ===========================================================================
 #
 # SYNOPSIS
@@ -2465,11 +2463,12 @@ ac_compiler_gnu=$ac_cv_c_compiler_gnu
 #     AC_SUBST(HDF5_FC)
 #     AC_SUBST(HDF5_FFLAGS)
 #     AC_SUBST(HDF5_FLIBS)
+#     AC_SUBST(HDF5_TYPE)
 #     AC_DEFINE(HAVE_HDF5)
 #
 #   and sets with_hdf5="yes".  Additionally, the macro sets
 #   with_hdf5_fortran="yes" if a matching Fortran wrapper script is found.
-#   Note that Autconf's Fortran support is not used to perform this check.
+#   Note that Autoconf's Fortran support is not used to perform this check.
 #   H5CC and H5FC will contain the appropriate serial or parallel HDF5
 #   wrapper script locations.
 #
@@ -2506,6 +2505,52 @@ ac_compiler_gnu=$ac_cv_c_compiler_gnu
 #             AC_MSG_ERROR([Unable to find HDF5, we need parallel HDF5.])
 #     fi
 #
+#   The HDF5_TYPE environment variable returns "parallel" or "serial",
+#   depending on which type of library is found.
+#
+#   HDF5 2.0 and later can only be built with CMake, and CMake builds
+#   install pkg-config files such as hdf5.pc, hdf5_hl.pc, and, with Fortran
+#   support, hdf5_fortran.pc and hdf5_hl_fortran.pc. When these files are
+#   available, PKG_CHECK_MODULES is the preferred way to find HDF5, for
+#   example:
+#
+#     PKG_CHECK_MODULES([HDF5], [hdf5])
+#
+#   The module names can differ between distributions. This macro remains
+#   useful for installations that provide only the h5cc or h5pcc wrapper
+#   scripts.
+#
+# BUGS
+#
+#   (1) Failed header or library probes do not disable HDF5 support; even
+#   when both fail the macro merely warns and still defines HAVE_HDF5. An
+#   unusable wrapper configuration can be reported as available. [Rating:
+#   major]
+#
+#   (2) The wrapper flags are filtered down to -I, -L, and -l arguments.
+#   Other options, such as -D, -pthread, -Wl,-rpath, and absolute library
+#   paths, are dropped, so installations that need them may fail to link.
+#   [Rating: minor]
+#
+#   (3) Private shell variables such as HDF5_SHOW, HDF5_tmp_flags, and
+#   HDF5_tmp_inst lack an ax_ prefix. They share configure's shell namespace
+#   with callers and other macros, so they may collide with variables of the
+#   same name. These variables should use macro-specific ax_ names. [Rating:
+#   minor]
+#
+#   (4) With --with-hdf5=no, with_hdf5_fortran is never set, although the
+#   documentation says it is set to "no" when HDF5 is disabled. Callers that
+#   test it see an empty value, or whatever value it had before the macro
+#   ran. [Rating: minor]
+#
+#   (5) HDF5_CFLAGS is documented and substituted, but the macro never
+#   assigns it, so it is always empty. [Rating: minor]
+#
+#   (6) The Fortran flag handling uses the ${arg#-L} parameter expansion,
+#   which traditional Bourne shells such as Solaris 10 /bin/sh do not
+#   support. The Autoconf manual recommends avoiding it in portable shell
+#   code. [Rating: minor]
+#
 # LICENSE
 #
 #   Copyright (c) 2009 Timothy Brown <tbrown@freeshell.org>
@@ -2516,14 +2561,7 @@ ac_compiler_gnu=$ac_cv_c_compiler_gnu
 #   and this notice are preserved. This file is offered as-is, without any
 #   warranty.
 
-#serial 12
-
-# This code was adapted by Holger Hoefling on May 2nd 2016 to also
-# substitute variables HDF5_MAJOR_VERSION, HDF5_MINOR_VERSION
-# as well as HDF5_REVISION_VERSION so that the 3 parts of the
-# version number are available separately for testing
-# Also changed to check for hdf5_hl header library existence
-
+#serial 27
 
 
 
@@ -3979,6 +4017,7 @@ fi
 
 
 
+
 if   test "" = ""        ; then
     : # Recognized value
 elif test "" = "serial"  ; then
@@ -4020,6 +4059,7 @@ HDF5_LIBS=""
 HDF5_FC=""
 HDF5_FFLAGS=""
 HDF5_FLIBS=""
+HDF5_TYPE=""
 
 if test "$with_hdf5" = "yes"; then
     if test -z "$H5CC"; then
@@ -4080,6 +4120,18 @@ printf %s "checking Using provided HDF5 C wrapper... " >&6; }
         { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: $H5CC" >&5
 printf '%s\n' "$H5CC" >&6; }
     fi
+    { printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking for HDF5 type" >&5
+printf %s "checking for HDF5 type... " >&6; }
+    case $H5CC in #(
+  *h5pcc) :
+    HDF5_TYPE=parallel ;; #(
+  *h5cc) :
+    HDF5_TYPE=serial ;; #(
+  *) :
+    HDF5_TYPE=neither ;;
+esac
+    { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: $HDF5_TYPE" >&5
+printf '%s\n' "$HDF5_TYPE" >&6; }
     { printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking for HDF5 libraries" >&5
 printf %s "checking for HDF5 libraries... " >&6; }
     if test ! -f "$H5CC" || test ! -x "$H5CC"; then
@@ -4098,24 +4150,20 @@ HDF5 support is being disabled (equivalent to --with-hdf5=no).
         with_hdf5="no"
         with_hdf5_fortran="no"
     else
-                                                HDF5_SHOW=$(eval $H5CC -show | $SED -e 's/;/ /g')
+                HDF5_SHOW=$(eval $H5CC -show)
 
-                HDF5_CC=$(eval $H5CC -show | $AWK '{print $1}')
+                HDF5_CC=$(eval $H5CC -show | head -n 1 | $AWK '{print $1}')
         if test "$HDF5_CC" = "ccache"; then
-            HDF5_CC=$(eval $H5CC -show | $AWK '{print $2}')
+            HDF5_CC=$(eval $H5CC -show | head -n 1 | $AWK '{print $2}')
         fi
 
 
                 HDF5_VERSION=$(eval $H5CC -showconfig | $GREP 'HDF5 Version:' \
             | $AWK '{print $3}')
-        HDF5_MAJOR_VERSION=$(echo $HDF5_VERSION | $AWK -F \. '{print $1}')
-        HDF5_MINOR_VERSION=$(echo $HDF5_VERSION | $AWK -F \. {'print $2'})
-        HDF5_REVISION_VERSION=$(echo $HDF5_VERSION | $AWK -F \. {'print $3'})
 
                                                                                 HDF5_tmp_flags=$(eval $H5CC -showconfig \
             | $GREP 'FLAGS\|Extra libraries:' \
-            | $AWK -F: '{printf("%s "), $2}' \
-            | $SED -e 's/;/ /g' )
+            | $AWK -F: '{printf("%s "), $2}' )
 
                 HDF5_tmp_inst=$(eval $H5CC -showconfig \
             | $GREP 'Installation point:' \
@@ -4125,19 +4173,36 @@ HDF5 support is being disabled (equivalent to --with-hdf5=no).
 
                 for arg in $HDF5_SHOW $HDF5_tmp_flags ; do
           case "$arg" in
-                                    -I*) echo " $HDF5_CPPFLAGS " | $GREP -e " $arg " 2>&1 >/dev/null \
-                  || HDF5_CPPFLAGS="$arg $HDF5_CPPFLAGS"
+            -I*) echo $HDF5_CPPFLAGS | $GREP -e "$arg" 2>&1 >/dev/null \
+                  || HDF5_CPPFLAGS="$HDF5_CPPFLAGS $arg"
               ;;
-            -L*) echo " $HDF5_LDFLAGS " | $GREP -e " $arg " 2>&1 >/dev/null \
-                  || HDF5_LDFLAGS="$arg $HDF5_LDFLAGS"
+            -L*) echo $HDF5_LDFLAGS | $GREP -e "$arg" 2>&1 >/dev/null \
+                  || HDF5_LDFLAGS="$HDF5_LDFLAGS $arg"
               ;;
-            -l*) echo " $HDF5_LIBS " | $GREP -e " $arg " 2>&1 >/dev/null \
-                  || HDF5_LIBS="$arg $HDF5_LIBS"
+            -l*) echo $HDF5_LIBS | $GREP -e "$arg" 2>&1 >/dev/null \
+                  || HDF5_LIBS="$HDF5_LIBS $arg"
               ;;
           esac
         done
 
-        HDF5_LIBS="$HDF5_LIBS -lhdf5"
+                        ax_hdf5_infix=
+        for lib in $HDF5_LIBS; do
+          case "$lib" in
+            -lhdf5_serial*)
+                ax_hdf5_infix=_serial
+                break
+                ;;
+            -lhdf5_openmpi*)
+                ax_hdf5_infix=_openmpi
+                break
+                ;;
+            -lhdf5_mpich*)
+                ax_hdf5_infix=_mpich
+                break
+                ;;
+          esac
+        done
+        HDF5_LIBS="-lhdf5$ax_hdf5_infix $HDF5_LIBS"
         { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: yes (version $HDF5_VERSION)" >&5
 printf '%s\n' "yes (version $HDF5_VERSION)" >&6; }
 
@@ -4155,7 +4220,7 @@ ac_compiler_gnu=$ac_cv_c_compiler_gnu
         CPPFLAGS=$HDF5_CPPFLAGS
         LIBS=$HDF5_LIBS
         LDFLAGS=$HDF5_LDFLAGS
-        ac_fn_c_check_header_compile "$LINENO" "hdf5.h" "ac_cv_header_hdf5_h" "$ac_includes_default"
+                                ac_fn_c_check_header_compile "$LINENO" "hdf5.h" "ac_cv_header_hdf5_h" "$ac_includes_default"
 if test "x$ac_cv_header_hdf5_h" = xyes
 then :
   ac_cv_hadf5_h=yes
@@ -4164,14 +4229,15 @@ else case e in #(
 esac
 fi
 
-        { printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking for H5Fcreate in -lhdf5" >&5
-printf %s "checking for H5Fcreate in -lhdf5... " >&6; }
-if test ${ac_cv_lib_hdf5_H5Fcreate+y}
+        as_ac_Lib=`printf '%s\n' "ac_cv_lib_hdf5$ax_hdf5_infix""_H5Fcreate" | sed "$as_sed_sh"`
+{ printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking for H5Fcreate in -lhdf5$ax_hdf5_infix" >&5
+printf %s "checking for H5Fcreate in -lhdf5$ax_hdf5_infix... " >&6; }
+if eval test \${$as_ac_Lib+y}
 then :
   printf %s "(cached) " >&6
 else case e in #(
   e) ac_check_lib_save_LIBS=$LIBS
-LIBS="-lhdf5  $LIBS"
+LIBS="-lhdf5$ax_hdf5_infix  $LIBS"
 cat confdefs.h - <<_ACEOF >conftest.$ac_ext
 /* end confdefs.h.  */
 
@@ -4195,9 +4261,9 @@ return H5Fcreate ();
 _ACEOF
 if ac_fn_c_try_link "$LINENO"
 then :
-  ac_cv_lib_hdf5_H5Fcreate=yes
+  eval "$as_ac_Lib=yes"
 else case e in #(
-  e) ac_cv_lib_hdf5_H5Fcreate=no ;;
+  e) eval "$as_ac_Lib=no" ;;
 esac
 fi
 rm -f core conftest.err conftest.$ac_objext conftest.beam \
@@ -4205,9 +4271,10 @@ rm -f core conftest.err conftest.$ac_objext conftest.beam \
 LIBS=$ac_check_lib_save_LIBS ;;
 esac
 fi
-{ printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: $ac_cv_lib_hdf5_H5Fcreate" >&5
-printf '%s\n' "$ac_cv_lib_hdf5_H5Fcreate" >&6; }
-if test "x$ac_cv_lib_hdf5_H5Fcreate" = xyes
+eval ac_res=\$$as_ac_Lib
+	       { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: $ac_res" >&5
+printf '%s\n' "$ac_res" >&6; }
+if eval test \"x\$"$as_ac_Lib"\" = x"yes"
 then :
   ac_cv_libhdf5=yes
 else case e in #(
@@ -4219,79 +4286,15 @@ fi
           { printf '%s\n' "$as_me:${as_lineno-$LINENO}: WARNING: Unable to compile HDF5 test program" >&5
 printf '%s\n' "$as_me: WARNING: Unable to compile HDF5 test program" >&2;}
         fi
-        ac_fn_c_check_header_compile "$LINENO" "hdf5_hl.h" "ac_cv_header_hdf5_hl_h" "#include <hdf5.h>
-"
-if test "x$ac_cv_header_hdf5_hl_h" = xyes
-then :
-  ac_cv_hadf5_hl_h=yes
-else case e in #(
-  e) ac_cv_hadf5_hl_h=no ;;
-esac
-fi
-
-        { printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking for H5LTpath_valid in -lhdf5_hl" >&5
-printf %s "checking for H5LTpath_valid in -lhdf5_hl... " >&6; }
-if test ${ac_cv_lib_hdf5_hl_H5LTpath_valid+y}
+                as_ac_Lib=`printf '%s\n' "ac_cv_lib_hdf5${ax_hdf5_infix}_hl""_main" | sed "$as_sed_sh"`
+{ printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking for main in -lhdf5${ax_hdf5_infix}_hl" >&5
+printf %s "checking for main in -lhdf5${ax_hdf5_infix}_hl... " >&6; }
+if eval test \${$as_ac_Lib+y}
 then :
   printf %s "(cached) " >&6
 else case e in #(
   e) ac_check_lib_save_LIBS=$LIBS
-LIBS="-lhdf5_hl  $LIBS"
-cat confdefs.h - <<_ACEOF >conftest.$ac_ext
-/* end confdefs.h.  */
-
-/* Override any GCC internal prototype to avoid an error.
-   Use char because int might match the return type of a GCC
-   builtin and then its argument prototype would still apply.
-   The 'extern "C"' is for builds by C++ compilers;
-   although this is not generally supported in C code supporting it here
-   has little cost and some practical benefit (sr 110532).  */
-#ifdef __cplusplus
-extern "C"
-#endif
-char H5LTpath_valid (void);
-int
-main (void)
-{
-return H5LTpath_valid ();
-  ;
-  return 0;
-}
-_ACEOF
-if ac_fn_c_try_link "$LINENO"
-then :
-  ac_cv_lib_hdf5_hl_H5LTpath_valid=yes
-else case e in #(
-  e) ac_cv_lib_hdf5_hl_H5LTpath_valid=no ;;
-esac
-fi
-rm -f core conftest.err conftest.$ac_objext conftest.beam \
-    conftest$ac_exeext conftest.$ac_ext
-LIBS=$ac_check_lib_save_LIBS ;;
-esac
-fi
-{ printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: $ac_cv_lib_hdf5_hl_H5LTpath_valid" >&5
-printf '%s\n' "$ac_cv_lib_hdf5_hl_H5LTpath_valid" >&6; }
-if test "x$ac_cv_lib_hdf5_hl_H5LTpath_valid" = xyes
-then :
-  ac_cv_libhdf5_hl=yes
-else case e in #(
-  e) ac_cv_libhdf5_hl=no ;;
-esac
-fi
-
-        if test "$ac_cv_hadf5_hl_h" = "no" && test "$ac_cv_libhdf5_hl" = "no"; then
-          { printf '%s\n' "$as_me:${as_lineno-$LINENO}: WARNING: Unable to compile HDF5_HL test program" >&5
-printf '%s\n' "$as_me: WARNING: Unable to compile HDF5_HL test program" >&2;}
-        fi
-                { printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking for main in -lhdf5_hl" >&5
-printf %s "checking for main in -lhdf5_hl... " >&6; }
-if test ${ac_cv_lib_hdf5_hl_main+y}
-then :
-  printf %s "(cached) " >&6
-else case e in #(
-  e) ac_check_lib_save_LIBS=$LIBS
-LIBS="-lhdf5_hl  $LIBS"
+LIBS="-lhdf5${ax_hdf5_infix}_hl  $LIBS"
 cat confdefs.h - <<_ACEOF >conftest.$ac_ext
 /* end confdefs.h.  */
 
@@ -4306,9 +4309,9 @@ return main ();
 _ACEOF
 if ac_fn_c_try_link "$LINENO"
 then :
-  ac_cv_lib_hdf5_hl_main=yes
+  eval "$as_ac_Lib=yes"
 else case e in #(
-  e) ac_cv_lib_hdf5_hl_main=no ;;
+  e) eval "$as_ac_Lib=no" ;;
 esac
 fi
 rm -f core conftest.err conftest.$ac_objext conftest.beam \
@@ -4316,13 +4319,13 @@ rm -f core conftest.err conftest.$ac_objext conftest.beam \
 LIBS=$ac_check_lib_save_LIBS ;;
 esac
 fi
-{ printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: $ac_cv_lib_hdf5_hl_main" >&5
-printf '%s\n' "$ac_cv_lib_hdf5_hl_main" >&6; }
-if test "x$ac_cv_lib_hdf5_hl_main" = xyes
+eval ac_res=\$$as_ac_Lib
+	       { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: $ac_res" >&5
+printf '%s\n' "$ac_res" >&6; }
+if eval test \"x\$"$as_ac_Lib"\" = x"yes"
 then :
-  HDF5_LIBS="$HDF5_LIBS -lhdf5_hl"
+  HDF5_LIBS="-lhdf5${ax_hdf5_infix}_hl $HDF5_LIBS"
 fi
-ac_cv_lib_hdf5_hl=ac_cv_lib_hdf5_hl_main
 
 
         CC=$ax_lib_hdf5_save_CC
@@ -4345,26 +4348,91 @@ printf '%s\n' "$H5FC" >&6; }
             with_hdf5_fortran="yes"
 
 
-                        for arg in `$H5FC -show`
+                        ax_hdf5_lib_hl_fortran=
+            for arg in `$H5FC -show`
             do
               case "$arg" in #(
                 -I*) echo $HDF5_FFLAGS | $GREP -e "$arg" >/dev/null \
-                      || HDF5_FFLAGS="$arg $HDF5_FFLAGS"
+                      || HDF5_FFLAGS="$HDF5_FFLAGS $arg"
                   ;;#(
                 -L*) echo $HDF5_FFLAGS | $GREP -e "$arg" >/dev/null \
-                      || HDF5_FFLAGS="$arg $HDF5_FFLAGS"
+                      || HDF5_FFLAGS="$HDF5_FFLAGS $arg"
                                                                echo $HDF5_FFLAGS | $GREP -e "-I${arg#-L}" >/dev/null \
-                      || HDF5_FFLAGS="-I${arg#-L} $HDF5_FFLAGS"
+                      || HDF5_FFLAGS="$HDF5_FFLAGS -I${arg#-L}"
+                  ;;
+                -lhdf5${ax_hdf5_infix}_hl_fortran|*/libhdf5${ax_hdf5_infix}_hl_fortran.a)
+                     ax_hdf5_lib_hl_fortran=hdf5${ax_hdf5_infix}_hl_fortran
                   ;;
               esac
             done
+                                                                                    if test -z "$ax_hdf5_lib_hl_fortran"; then
+                ac_ext=c
+ac_cpp='$CPP $CPPFLAGS'
+ac_compile='$CC -c $CFLAGS $CPPFLAGS conftest.$ac_ext >&5'
+ac_link='$CC -o conftest$ac_exeext $CFLAGS $CPPFLAGS $LDFLAGS conftest.$ac_ext $LIBS >&5'
+ac_compiler_gnu=$ac_cv_c_compiler_gnu
+
+                ax_lib_hdf5_save_LDFLAGS="$LDFLAGS"
+                LDFLAGS="$HDF5_LDFLAGS $LDFLAGS"
+                as_ac_Lib=`printf '%s\n' "ac_cv_lib_hdf5${ax_hdf5_infix}_hl_fortran""_main" | sed "$as_sed_sh"`
+{ printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking for main in -lhdf5${ax_hdf5_infix}_hl_fortran" >&5
+printf %s "checking for main in -lhdf5${ax_hdf5_infix}_hl_fortran... " >&6; }
+if eval test \${$as_ac_Lib+y}
+then :
+  printf %s "(cached) " >&6
+else case e in #(
+  e) ac_check_lib_save_LIBS=$LIBS
+LIBS="-lhdf5${ax_hdf5_infix}_hl_fortran  $LIBS"
+cat confdefs.h - <<_ACEOF >conftest.$ac_ext
+/* end confdefs.h.  */
+
+
+int
+main (void)
+{
+return main ();
+  ;
+  return 0;
+}
+_ACEOF
+if ac_fn_c_try_link "$LINENO"
+then :
+  eval "$as_ac_Lib=yes"
+else case e in #(
+  e) eval "$as_ac_Lib=no" ;;
+esac
+fi
+rm -f core conftest.err conftest.$ac_objext conftest.beam \
+    conftest$ac_exeext conftest.$ac_ext
+LIBS=$ac_check_lib_save_LIBS ;;
+esac
+fi
+eval ac_res=\$$as_ac_Lib
+	       { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: $ac_res" >&5
+printf '%s\n' "$ac_res" >&6; }
+if eval test \"x\$"$as_ac_Lib"\" = x"yes"
+then :
+  ax_hdf5_lib_hl_fortran="hdf5${ax_hdf5_infix}_hl_fortran"
+else case e in #(
+  e) ax_hdf5_lib_hl_fortran="hdf5${ax_hdf5_infix}hl_fortran" ;;
+esac
+fi
+
+                LDFLAGS="$ax_lib_hdf5_save_LDFLAGS"
+                ac_ext=c
+ac_cpp='$CPP $CPPFLAGS'
+ac_compile='$CC -c $CFLAGS $CPPFLAGS conftest.$ac_ext >&5'
+ac_link='$CC -o conftest$ac_exeext $CFLAGS $CPPFLAGS $LDFLAGS conftest.$ac_ext $LIBS >&5'
+ac_compiler_gnu=$ac_cv_c_compiler_gnu
+
+            fi
 
                         for arg in $HDF5_LIBS
             do
               case "$arg" in #(
-                -lhdf5_hl) HDF5_FLIBS="$HDF5_FLIBS -lhdf5hl_fortran $arg"
+                -lhdf5${ax_hdf5_infix}_hl) HDF5_FLIBS="$HDF5_FLIBS -l$ax_hdf5_lib_hl_fortran $arg"
                   ;; #(
-                -lhdf5)    HDF5_FLIBS="$HDF5_FLIBS -lhdf5_fortran $arg"
+                -lhdf5$ax_hdf5_infix)    HDF5_FLIBS="$HDF5_FLIBS -lhdf5${ax_hdf5_infix}_fortran $arg"
                   ;; #(
                 *) HDF5_FLIBS="$HDF5_FLIBS $arg"
                   ;;
@@ -4375,8 +4443,6 @@ printf '%s\n' "$H5FC" >&6; }
 printf '%s\n' "no" >&6; }
             with_hdf5_fortran="no"
         fi
-
-
 
 
 
@@ -4546,6 +4612,65 @@ if test -z "$HDF5_CORE_LIB"; then
 fi
 { printf '%s\n' "$as_me:${as_lineno-$LINENO}: HDF5 diagnostics: linking against core library $HDF5_CORE_LIB" >&5
 printf '%s\n' "$as_me: HDF5 diagnostics: linking against core library $HDF5_CORE_LIB" >&6;}
+
+# h5cc -showconfig lists HDF5's own dependencies ("Extra libraries": -laec -lsz
+# -lz -ldl -lm). With a shared libhdf5 these are already recorded in the library
+# itself and are not needed. They may even be unresolvable, because -L only points
+# at HDF5's own (versioned Cellar) lib dir, not at libaec/szip (Homebrew HDF5 2.3).
+# Prefer the minimal link line and only fall back to the extras when it fails
+# (e.g. static HDF5). Fail here, with a clear message, if neither works, rather than
+# letting every later link probe (proj ...) fail with a misleading error.
+hdf5_save_LIBS="$LIBS"
+hdf5_save_LDFLAGS="$LDFLAGS"
+hdf5_save_CPPFLAGS="$CPPFLAGS"
+LDFLAGS="$LDFLAGS $HDF5_LDFLAGS"
+CPPFLAGS="$CPPFLAGS $HDF5_CPPFLAGS"
+hdf5_link_ok=no
+hdf5_try_extras="$NEW_HDF5_LIBS"
+for hdf5_try in "minimal" "full"; do
+  if test "$hdf5_try" = "minimal"; then
+    hdf5_try_libs="$HDF5_CORE_LIB -lz -lm"
+  else
+    hdf5_try_libs="$HDF5_CORE_LIB $hdf5_try_extras -lz -lm"
+  fi
+  LIBS="$hdf5_save_LIBS $hdf5_try_libs"
+  { printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking whether HDF5 links with: $hdf5_try_libs" >&5
+printf %s "checking whether HDF5 links with: $hdf5_try_libs... " >&6; }
+  cat confdefs.h - <<_ACEOF >conftest.$ac_ext
+/* end confdefs.h.  */
+#include <hdf5.h>
+int
+main (void)
+{
+H5open();
+  ;
+  return 0;
+}
+_ACEOF
+if ac_fn_c_try_link "$LINENO"
+then :
+  hdf5_link_ok=yes
+else case e in #(
+  e) hdf5_link_ok=no ;;
+esac
+fi
+rm -f core conftest.err conftest.$ac_objext conftest.beam \
+    conftest$ac_exeext conftest.$ac_ext
+  { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: $hdf5_link_ok" >&5
+printf '%s\n' "$hdf5_link_ok" >&6; }
+  if test "$hdf5_link_ok" = "yes"; then
+    if test "$hdf5_try" = "minimal"; then
+      NEW_HDF5_LIBS=""
+    fi
+    break
+  fi
+done
+LIBS="$hdf5_save_LIBS"
+LDFLAGS="$hdf5_save_LDFLAGS"
+CPPFLAGS="$hdf5_save_CPPFLAGS"
+if test "$hdf5_link_ok" != "yes"; then
+  as_fn_error $? "Could not link a test program against HDF5 ($HDF5_CORE_LIB). See config.log; if the failure is a missing library (e.g. aec/sz), add its directory to LDFLAGS." "$LINENO" 5
+fi
 
 VOL2BIRD_LIBS="$HDF5_CORE_LIB $NEW_HDF5_LIBS -lz -lm"
 VOL2BIRD_LDFLAGS="$HDF5_LDFLAGS"

@@ -1,3 +1,7 @@
+# vol2birdR 1.3.2.9000
+
+* Ignore NODATA (see ODIM conventions) reflectivity gates (#172).
+
 # vol2birdR 1.3.2
 
 * No changes for users, fixes compiler error and warnings requested by CRAN (#165).
